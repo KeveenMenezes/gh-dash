@@ -1,6 +1,7 @@
 package data
 
 import (
+	"os"
 	"testing"
 	"time"
 )
@@ -17,10 +18,27 @@ func TestLocalTickets(t *testing.T) {
 		t.Error("unknown tickets are marked")
 	}
 
-	LoadLocalTickets("exit 3") // a failing command: no marks, no wait
+	f := t.TempDir() + "/tickets"
+	cmd := "cat " + f
+	if err := os.WriteFile(f, []byte("AB#1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	LoadLocalTickets(cmd)
 	WaitLocalTickets(2 * time.Second)
-	if HasLocalTicket("AB#9209") {
-		t.Error("marks kept after a failed load")
+	if !HasLocalTicket("AB#1") || HasLocalTicket("AB#9209") {
+		t.Error("a new command replaces the list")
+	}
+	_ = os.WriteFile(f, []byte("AB#1\nAB#2\n"), 0o600) // a task created with gh-dash open
+	ReloadLocalTickets()
+	WaitLocalTickets(2 * time.Second)
+	if !HasLocalTicket("AB#2") {
+		t.Error("reload: the new task has no mark")
+	}
+	_ = os.Remove(f) // a failing run keeps the marks
+	ReloadLocalTickets()
+	WaitLocalTickets(2 * time.Second)
+	if !HasLocalTicket("AB#2") {
+		t.Error("a failed reload dropped the marks")
 	}
 	LoadLocalTickets("")
 	WaitLocalTickets(time.Millisecond)

@@ -16,14 +16,19 @@ import (
 
 var localTickets struct {
 	sync.RWMutex
-	set   map[string]bool
-	ready chan struct{}
+	command string
+	set     map[string]bool
+	ready   chan struct{}
 }
 
-// LoadLocalTickets runs the command in the background (sh -c, 5 s at most); an empty command does nothing.
+// LoadLocalTickets runs the command in the background (sh -c, 5 s at most); an empty command does nothing. The
+// marks shown so far stay until the new list is in (a failed run keeps them), so a reload never blinks.
 func LoadLocalTickets(command string) {
 	localTickets.Lock()
-	localTickets.set = nil
+	if command != localTickets.command {
+		localTickets.set = nil
+	}
+	localTickets.command = command
 	localTickets.ready = make(chan struct{})
 	ready := localTickets.ready
 	localTickets.Unlock()
@@ -47,9 +52,22 @@ func LoadLocalTickets(command string) {
 			}
 		}
 		localTickets.Lock()
-		localTickets.set = set
+		if localTickets.ready == ready { // a newer load wins over an older, slower one
+			localTickets.set = set
+		}
 		localTickets.Unlock()
 	}()
+}
+
+// ReloadLocalTickets runs the last command again (refresh: r, R and the refetch interval), so a task created with
+// gh-dash open gets its mark: ~50 ms, local files only.
+func ReloadLocalTickets() {
+	localTickets.RLock()
+	command := localTickets.command
+	localTickets.RUnlock()
+	if command != "" {
+		LoadLocalTickets(command)
+	}
 }
 
 // WaitLocalTickets waits for the load (at most d), so rows built right after it can be marked.

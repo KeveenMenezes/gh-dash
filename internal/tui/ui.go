@@ -335,6 +335,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, m.keys.Refresh):
 			if currSection != nil {
 				data.ClearEnrichmentCache()
+				data.ReloadLocalTickets() // fork: the task marks
 				currSection.ResetFilters()
 				currSection.ResetRows()
 				m.syncSidebar()
@@ -1542,6 +1543,7 @@ func (m *Model) loadNotificationContent() tea.Cmd {
 }
 
 func (m *Model) fetchAllViewSections() tea.Cmd {
+	data.ReloadLocalTickets() // fork: the task marks (R, the refetch interval)
 	cmds := make([]tea.Cmd, 0)
 	cmds = append(cmds, m.tabs.SetAllLoading()...)
 
