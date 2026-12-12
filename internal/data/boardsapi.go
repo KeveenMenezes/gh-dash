@@ -316,13 +316,58 @@ func (b *AzureBoards) AssignToMe(id int) (WorkItemData, error) {
 	if err != nil {
 		return WorkItemData{}, err
 	}
-	patch, _ := json.Marshal([]map[string]string{{"op": "add", "path": "/fields/System.AssignedTo", "value": me}})
+	return b.setField(id, "System.AssignedTo", me)
+}
+
+// SetState moves the item to a state of its type (Azure fills the reason in) and returns the updated item.
+func (b *AzureBoards) SetState(id int, state string) (WorkItemData, error) {
+	return b.setField(id, "System.State", state)
+}
+
+func (b *AzureBoards) setField(id int, field, value string) (WorkItemData, error) {
+	patch, _ := json.Marshal([]map[string]string{{"op": "add", "path": "/fields/" + field, "value": value}})
 	var raw adoWorkItem
 	if err := b.do(http.MethodPatch, b.projectURL("wit/workitems/"+strconv.Itoa(id), nil),
 		"application/json-patch+json", patch, &raw); err != nil {
 		return WorkItemData{}, err
 	}
 	return b.toWorkItem(raw), nil
+}
+
+var typeStates struct {
+	sync.Mutex
+	byKey map[string][]string
+}
+
+// States lists the states of a work item type, in the process's order; one request per type and run.
+func (b *AzureBoards) States(workItemType string) ([]string, error) {
+	k := b.Organization + "|" + b.Project + "|" + workItemType
+	typeStates.Lock()
+	cached, ok := typeStates.byKey[k]
+	typeStates.Unlock()
+	if ok {
+		return cached, nil
+	}
+	var res struct {
+		Value []struct {
+			Name string `json:"name"`
+		} `json:"value"`
+	}
+	if err := b.do(http.MethodGet, b.projectURL("wit/workitemtypes/"+url.PathEscape(workItemType)+"/states", nil),
+		"", nil, &res); err != nil {
+		return nil, err
+	}
+	states := make([]string, 0, len(res.Value))
+	for _, v := range res.Value {
+		states = append(states, v.Name)
+	}
+	typeStates.Lock()
+	if typeStates.byKey == nil {
+		typeStates.byKey = map[string][]string{}
+	}
+	typeStates.byKey[k] = states
+	typeStates.Unlock()
+	return states, nil
 }
 
 type adoIdentity struct {

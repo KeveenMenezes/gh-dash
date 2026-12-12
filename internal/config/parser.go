@@ -329,6 +329,7 @@ type Config struct {
 	NotificationsSections    []NotificationsSectionConfig `yaml:"notificationsSections"`
 	BoardsSections           []BoardsSectionConfig        `yaml:"boardsSections,omitempty"`
 	Azure                    AzureConfig                  `yaml:"azure,omitempty"`
+	TicketsCommand           string                       `yaml:"ticketsCommand,omitempty"`
 	Repo                     RepoConfig                   `yaml:"repo,omitempty"`
 	Defaults                 Defaults                     `yaml:"defaults"`
 	Keybindings              Keybindings                  `yaml:"keybindings"`

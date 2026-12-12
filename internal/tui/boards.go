@@ -39,6 +39,10 @@ func (m *Model) updateBoardsKeys(msg tea.KeyMsg) tea.Cmd {
 		if s, ok := m.getCurrSection().(*boardssection.Model); ok {
 			return s.AssignToMe()
 		}
+	case key.Matches(msg, keys.BoardKeys.State):
+		if s, ok := m.getCurrSection().(*boardssection.Model); ok {
+			return s.OpenStatePicker()
+		}
 	case key.Matches(msg, keys.BoardKeys.ViewNext):
 		return m.switchSelectedView()
 	}

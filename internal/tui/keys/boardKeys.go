@@ -13,6 +13,7 @@ import (
 
 type BoardKeyMap struct {
 	Assign   key.Binding
+	State    key.Binding
 	ViewNext key.Binding
 }
 
@@ -20,6 +21,10 @@ var BoardKeys = BoardKeyMap{
 	Assign: key.NewBinding(
 		key.WithKeys("a"),
 		key.WithHelp("a", "assign to me"),
+	),
+	State: key.NewBinding(
+		key.WithKeys("e"),
+		key.WithHelp("e", "change state"),
 	),
 	ViewNext: key.NewBinding(
 		key.WithKeys("s"),
@@ -30,7 +35,7 @@ var BoardKeys = BoardKeyMap{
 var CustomBoardBindings []key.Binding
 
 func BoardFullHelp() []key.Binding {
-	return []key.Binding{BoardKeys.Assign, BoardKeys.ViewNext}
+	return []key.Binding{BoardKeys.Assign, BoardKeys.State, BoardKeys.ViewNext}
 }
 
 func RebindBoardKeys(boardKeys []config.Keybinding) error {
@@ -51,6 +56,8 @@ func RebindBoardKeys(boardKeys []config.Keybinding) error {
 		switch bk.Builtin {
 		case "assign":
 			k = &BoardKeys.Assign
+		case "state":
+			k = &BoardKeys.State
 		case "viewNext":
 			k = &BoardKeys.ViewNext
 		default:

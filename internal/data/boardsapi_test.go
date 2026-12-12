@@ -118,6 +118,40 @@ func TestAssignToMe(t *testing.T) {
 	}
 }
 
+func TestStatesAndSetState(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/P/_apis/wit/workitemtypes/User Story/states"):
+			calls++
+			_, _ = io.WriteString(w, `{"value":[{"name":"New"},{"name":"Active"},{"name":"Closed"}]}`)
+		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/_apis/wit/workitems/7"):
+			body, _ := io.ReadAll(r.Body)
+			if !strings.Contains(string(body), `"path":"/fields/System.State"`) || !strings.Contains(string(body), `"value":"Active"`) {
+				t.Errorf("patch: %s", body)
+			}
+			_, _ = io.WriteString(w, `{"id":7,"fields":{"System.Title":"T","System.State":"Active"}}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	b := &AzureBoards{Organization: srv.URL, Project: "P", Token: func() (string, error) { return "tok", nil }}
+	for range 2 {
+		st, err := b.States("User Story")
+		if err != nil || strings.Join(st, ",") != "New,Active,Closed" {
+			t.Fatalf("states: %v %v", st, err)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("states fetched %d times, want once per type", calls)
+	}
+	w, err := b.SetState(7, "Active")
+	if err != nil || w.State != "Active" {
+		t.Fatalf("set state: %+v %v", w, err)
+	}
+}
+
 func TestHTTPErrorCarriesMessage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)

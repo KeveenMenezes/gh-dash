@@ -25,7 +25,8 @@ func (issue *Issue) ToTableRow(isSelected bool) table.Row {
 	return table.Row{
 		issue.renderStatus(),
 		issue.renderRepoName(),
-		issue.renderTitle(isSelected),
+		components.RenderLocalTicketMark(issue.Ctx, data.IssueTicket(issue.Data.GetRepoNameWithOwner(), issue.Data.Number)) +
+			issue.renderTitle(isSelected), // fork: a mark when the issue has a local task
 		issue.renderOpenedBy(),
 		issue.renderAssignees(),
 		issue.renderLinkedPrs(),

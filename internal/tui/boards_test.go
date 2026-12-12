@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dlvhdr/gh-dash/v4/internal/config"
 	"github.com/dlvhdr/gh-dash/v4/internal/data"
+	"github.com/dlvhdr/gh-dash/v4/internal/tui/components"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/boardssection"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/footer"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/prview"
@@ -123,6 +125,50 @@ func TestBoardKeybindingTemplate(t *testing.T) {
 		map[string]any{"WorkItemId": 30})
 	require.NoError(t, err)
 	require.Equal(t, "task new-from-item 30", strings.TrimSpace(out))
+}
+
+func TestBoardsStatePicker(t *testing.T) {
+	m := boardsTestModel(t, "../config/testdata/boards-config.yml", config.BoardsView)
+	s := m.boards[0].(*boardssection.Model)
+	s.FetchNextPageSectionRows()
+	m.updateSection(0, boardssection.SectionType, boardssection.SectionWorkItemsFetchedMsg{
+		Items: []data.WorkItemData{{Id: 30, Type: "Bug", State: "Active", Title: "Login fails"}}, TaskId: s.LastFetch.TaskId})
+	require.False(t, s.IsPromptConfirmationFocused())
+
+	m.updateSection(0, boardssection.SectionType, boardssection.StatesLoadedMsg{Id: 99, States: []string{"New"}})
+	require.False(t, s.IsPromptConfirmationFocused(), "states of another item (the selection moved) are dropped")
+
+	m.updateSection(0, boardssection.SectionType, boardssection.StatesLoadedMsg{Id: 30, States: []string{"New", "Resolved"}})
+	require.True(t, s.IsPromptConfirmationFocused())
+	require.Contains(t, s.GetPromptConfirmation(), "Move #30 to: 1 New · 2 Resolved")
+
+	_, cmd := s.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	require.Nil(t, cmd, "other keys do nothing while picking")
+	require.True(t, s.IsPromptConfirmationFocused())
+	_, cmd = s.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	require.NotNil(t, cmd)
+	require.False(t, s.IsPromptConfirmationFocused(), "esc closes it")
+
+	m.updateSection(0, boardssection.SectionType, boardssection.StatesLoadedMsg{Id: 30, States: []string{"New", "Resolved"}})
+	_, cmd = s.Update(tea.KeyPressMsg{Code: '2', Text: "2"})
+	require.NotNil(t, cmd, "a number starts the PATCH")
+	require.False(t, s.IsPromptConfirmationFocused())
+
+	require.True(t, key.Matches(tea.KeyPressMsg{Code: 'e', Text: "e"}, keys.BoardKeys.State))
+}
+
+func TestLocalTicketMarks(t *testing.T) {
+	data.LoadLocalTickets(`echo AB#30`)
+	data.WaitLocalTickets(2 * time.Second)
+	t.Cleanup(func() { data.LoadLocalTickets("") })
+	m := boardsTestModel(t, "../config/testdata/boards-config.yml", config.BoardsView)
+	s := m.boards[0].(*boardssection.Model)
+	s.FetchNextPageSectionRows()
+	m.updateSection(0, boardssection.SectionType, boardssection.SectionWorkItemsFetchedMsg{
+		Items: []data.WorkItemData{{Id: 30, Title: "With task"}, {Id: 31, Title: "Without"}}, TaskId: s.LastFetch.TaskId})
+	rows := s.BuildRows()
+	require.Contains(t, rows[0][3], components.LocalTicketIcon)
+	require.NotContains(t, rows[1][3], components.LocalTicketIcon)
 }
 
 var _ section.Section = (*boardssection.Model)(nil)
