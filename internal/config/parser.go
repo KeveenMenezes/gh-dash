@@ -67,6 +67,8 @@ func (a *ViewType) UnmarshalJSON(b []byte) error {
 		*a = IssuesView
 	case "repo":
 		*a = RepoView
+	case "boards":
+		*a = BoardsView
 	}
 
 	return nil
@@ -233,6 +235,7 @@ type Keybindings struct {
 	Branches      []Keybinding `yaml:"branches,omitempty"`
 	Notifications []Keybinding `yaml:"notifications,omitempty"`
 	Cmp           []Keybinding `yaml:"completions,omitempty"`
+	Boards        []Keybinding `yaml:"boards,omitempty"`
 }
 
 type Pager struct {
@@ -324,6 +327,8 @@ type Config struct {
 	PRSections               []PrsSectionConfig           `yaml:"prSections"`
 	IssuesSections           []IssuesSectionConfig        `yaml:"issuesSections"`
 	NotificationsSections    []NotificationsSectionConfig `yaml:"notificationsSections"`
+	BoardsSections           []BoardsSectionConfig        `yaml:"boardsSections,omitempty"`
+	Azure                    AzureConfig                  `yaml:"azure,omitempty"`
 	Repo                     RepoConfig                   `yaml:"repo,omitempty"`
 	Defaults                 Defaults                     `yaml:"defaults"`
 	Keybindings              Keybindings                  `yaml:"keybindings"`
@@ -891,6 +896,9 @@ func (parser ConfigParser) unmarshalConfigWithDefaults() (Config, error) {
 
 	repoFF := IsFeatureEnabled(FF_REPO_VIEW)
 	if cfg.Defaults.View == RepoView && !repoFF {
+		cfg.Defaults.View = PRsView
+	}
+	if cfg.Defaults.View == BoardsView && !cfg.BoardsEnabled() {
 		cfg.Defaults.View = PRsView
 	}
 
