@@ -1,0 +1,17 @@
+boardsSections:
+  - title: Mine
+    filters: "[System.AssignedTo] = @Me AND [System.State] NOT IN ('Closed', 'Removed')"
+    limit: 30
+  - title: Bugs
+    filters: "[System.WorkItemType] = 'Bug'"
+azure:
+  organization: https://dev.azure.com/acme
+  project: Web App
+defaults:
+  view: boards
+keybindings:
+  boards:
+    - key: T
+      command: task new-from-item {{.WorkItemId}}
+    - key: a
+      builtin: assign

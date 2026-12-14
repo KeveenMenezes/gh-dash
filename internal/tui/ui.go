@@ -27,6 +27,8 @@ import (
 	"github.com/dlvhdr/gh-dash/v4/internal/data"
 	"github.com/dlvhdr/gh-dash/v4/internal/git"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/common"
+	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/boardssection"
+	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/boardview"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/branch"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/branchsidebar"
 	"github.com/dlvhdr/gh-dash/v4/internal/tui/components/footer"
@@ -63,6 +65,8 @@ type Model struct {
 	prs              []section.Section
 	issues           []section.Section
 	notifications    []section.Section
+	boards           []section.Section // fork: Azure Boards view
+	boardSidebar     boardview.Model
 	tabs             tabs.Model
 	ctx              *context.ProgramContext
 	taskSpinner      spinner.Model
@@ -177,6 +181,9 @@ func (m *Model) initScreen() tea.Msg {
 		cfg.Keybindings.Cmp,
 	)
 	if err != nil {
+		showError(err)
+	}
+	if err := keys.RebindBoardKeys(cfg.Keybindings.Boards); err != nil {
 		showError(err)
 	}
 
@@ -328,6 +335,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, m.keys.Refresh):
 			if currSection != nil {
 				data.ClearEnrichmentCache()
+				data.ReloadLocalTickets() // fork: the task marks
 				currSection.ResetFilters()
 				currSection.ResetRows()
 				m.syncSidebar()
@@ -533,6 +541,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case key.Matches(msg, keys.IssueKeys.ViewPRs):
 				cmds = append(cmds, m.switchSelectedView())
 			}
+		case m.ctx.View == config.BoardsView:
+			cmds = append(cmds, m.updateBoardsKeys(msg))
 		case m.ctx.View == config.NotificationsView:
 			switch {
 			case key.Matches(msg, m.keys.OpenGithub):
@@ -1140,6 +1150,10 @@ func (m *Model) updateSection(id int, sType string, msg tea.Msg) (cmd tea.Cmd) {
 	case issuessection.SectionType:
 		updatedSection, cmd = m.issues[id].Update(msg)
 		m.issues[id] = updatedSection
+	case boardssection.SectionType:
+		if id < len(m.boards) {
+			m.boards[id], cmd = m.boards[id].Update(msg)
+		}
 	}
 
 	currSection := m.getCurrSection()
@@ -1312,6 +1326,8 @@ func (m *Model) syncSidebar() tea.Cmd {
 		if m.issueSidebar.IsTextInputBoxFocused() {
 			m.sidebar.ScrollToBottom()
 		}
+	case *data.WorkItemData:
+		m.syncBoardSidebar(row)
 	case *notificationrow.Data:
 		notifId := row.GetId()
 
@@ -1527,6 +1543,7 @@ func (m *Model) loadNotificationContent() tea.Cmd {
 }
 
 func (m *Model) fetchAllViewSections() tea.Cmd {
+	data.ReloadLocalTickets() // fork: the task marks (R, the refetch interval)
 	cmds := make([]tea.Cmd, 0)
 	cmds = append(cmds, m.tabs.SetAllLoading()...)
 
@@ -1544,6 +1561,9 @@ func (m *Model) fetchAllViewSections() tea.Cmd {
 	case config.PRsView:
 		prcmds := prssection.FetchAllSections(m.ctx, m.prs)
 		cmds = append(cmds, prcmds)
+		return tea.Batch(cmds...)
+	case config.BoardsView:
+		cmds = append(cmds, boardssection.FetchAllSections(m.ctx, m.boards))
 		return tea.Batch(cmds...)
 	default:
 		issuecmds := issuessection.FetchAllSections(m.ctx, m.issues)
@@ -1566,6 +1586,8 @@ func (m *Model) getCurrentViewSections() []section.Section {
 		return m.notifications
 	case config.PRsView:
 		return m.prs
+	case config.BoardsView:
+		return m.boards
 	default:
 		return m.issues
 	}
@@ -1585,6 +1607,7 @@ func (m *Model) switchSelectedView() tea.Cmd {
 		m.notificationView.ClearSubject()
 	}
 
+	prevView := m.ctx.View
 	// View cycle: Notifications → PRs → Issues (→ Repo if enabled) → Notifications
 	if repoFF {
 		switch m.ctx.View {
@@ -1607,6 +1630,7 @@ func (m *Model) switchSelectedView() tea.Cmd {
 			m.ctx.View = config.NotificationsView
 		}
 	}
+	m.ctx.View = m.nextViewWithBoards(prevView, m.ctx.View)
 
 	m.syncMainContentDimensions()
 	m.setCurrSectionId(0)
@@ -1629,6 +1653,9 @@ func (m *Model) isUserDefinedKeybinding(msg tea.KeyMsg) bool {
 		if keybinding.Builtin == "" && keybinding.Key == msg.String() {
 			return true
 		}
+	}
+	if m.isUserDefinedBoardKeybinding(msg.String()) {
+		return true
 	}
 
 	if m.ctx.View == config.IssuesView {
@@ -1934,6 +1961,7 @@ func (m *Model) initSections() {
 	m.prs = prssection.InitSections(m.ctx)
 	m.issues = issuessection.InitSections(m.ctx)
 	m.notifications = notificationssection.InitSections(m.ctx)
+	m.boards = boardssection.InitSections(m.ctx)
 }
 
 func (m *Model) isViewSectionsStale() bool {

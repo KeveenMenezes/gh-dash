@@ -65,6 +65,9 @@ type IssueCommandTemplateInput struct {
 }
 
 func (m *Model) executeKeybinding(key string) tea.Cmd {
+	if m.isUserDefinedBoardKeybinding(key) { // fork: a Boards key wins over a universal one (N)
+		return m.executeBoardKeybinding(key)
+	}
 	currRowData := m.getCurrRowData()
 
 	for _, keybinding := range m.ctx.Config.Keybindings.Universal {
